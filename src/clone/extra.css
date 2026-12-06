@@ -1,0 +1,93 @@
+/* Styles for the few pieces that are new compared to menpheromones.in
+   (payment method picker + 404), drawn in the same gold/charcoal language. */
+
+.mp-pay-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid rgba(255, 215, 0, 0.3);
+  border-radius: 0.125rem;
+  background: #111;
+  cursor: pointer;
+  transition: border-color 0.3s, background-color 0.3s;
+}
+.mp-pay-option:hover {
+  border-color: rgba(255, 215, 0, 0.6);
+}
+.mp-pay-option.is-active {
+  border-color: #ffd700;
+  background: rgba(255, 215, 0, 0.08);
+}
+.mp-pay-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mp-pay-option input:focus-visible + .mp-pay-dot {
+  outline: 2px solid #ffd700;
+  outline-offset: 2px;
+}
+.mp-pay-dot {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.15rem;
+  border: 2px solid rgba(255, 215, 0, 0.6);
+  border-radius: 9999px;
+  position: relative;
+}
+.mp-pay-option.is-active .mp-pay-dot::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  background: #ffd700;
+}
+.mp-pay-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mp-pay-title {
+  color: #ffd700;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.mp-pay-text {
+  color: #9ca3af;
+  font-size: 0.875rem;
+}
+
+.mp-404 {
+  font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  height: 100vh;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: #000;
+}
+.mp-404 h1 {
+  display: inline-block;
+  margin: 0 20px 0 0;
+  padding: 0 23px 0 0;
+  font-size: 24px;
+  font-weight: 500;
+  vertical-align: top;
+  line-height: 49px;
+  border-right: 1px solid rgba(0, 0, 0, 0.3);
+}
+.mp-404 > div > div {
+  display: inline-block;
+}
+.mp-404 h2 {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 49px;
+  margin: 0;
+}
