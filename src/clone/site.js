@@ -8,9 +8,16 @@ const site = {
   shipping: 9.99,
   taxRate: 0.08,
   whatsapp: '', // store WhatsApp number (digits), set in Admin -> Settings
-  products: {}, // id -> { title, price } overrides from the admin panel
+  products: {}, // id -> { title, price, image } from the admin panel
+  catalog: null, // full product list from the admin panel (replaces the built-in one)
+  images: {}, // section images (hero, ingredient1..3) from the admin panel
   cashfree: { enabled: false, mode: 'sandbox' },
+  // Image for a page section, falling back to the original picture.
+  img(key, fallback) {
+    return site.images[key] || fallback
+  },
   mergeProducts(list) {
+    if (Array.isArray(site.catalog)) return site.catalog
     return list.map((p) => {
       const o = site.products[p.id]
       if (!o) return p
@@ -38,6 +45,8 @@ export async function loadSiteConfig() {
     if (Number.isFinite(cfg.shipping)) site.shipping = cfg.shipping
     if (Number.isFinite(cfg.taxRate)) site.taxRate = cfg.taxRate
     if (cfg.products && typeof cfg.products === 'object') site.products = cfg.products
+    if (Array.isArray(cfg.catalog)) site.catalog = cfg.catalog
+    if (cfg.images && typeof cfg.images === 'object') site.images = cfg.images
     if (typeof cfg.whatsapp === 'string') site.whatsapp = cfg.whatsapp
     if (cfg.cashfree) site.cashfree = cfg.cashfree
     syncStoredCart()
@@ -54,11 +63,19 @@ function syncStoredCart() {
     if (!raw) return
     const items = JSON.parse(raw)
     if (!Array.isArray(items)) return
-    const next = items.map((it) => {
-      const o = site.products[it.id]
-      if (!o) return it
-      return { ...it, title: o.title || it.title, price: o.price !== '' && o.price != null ? Number(o.price) : it.price }
-    })
+    // Drop products the admin removed or hid; refresh name/price/photo of the rest.
+    const next = items
+      .filter((it) => !site.catalog || site.products[it.id])
+      .map((it) => {
+        const o = site.products[it.id]
+        if (!o) return it
+        return {
+          ...it,
+          title: o.title || it.title,
+          price: o.price !== '' && o.price != null ? Number(o.price) : it.price,
+          image: o.image || it.image,
+        }
+      })
     localStorage.setItem('menpheromones-cart', JSON.stringify(next))
   } catch {
     /* ignore */

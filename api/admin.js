@@ -1,11 +1,21 @@
+import crypto from 'node:crypto'
 // /api/admin?action=... — admin panel API (session cookie protected).
 import {
   handler, send, HttpError, requireMethod, readJson, cleanStr, clientIp,
-  getSettings, saveSettings, getAdmin, saveAdmin, catalogue, cashfreeReady, DEFAULT_PRODUCTS,
+  getSettings, saveSettings, getAdmin, saveAdmin, productList, siteImages, SITE_IMAGES, saveImage, dropUnusedImages, uploadedImageId, cashfreeReady,
   listOrders, getOrder, putOrder, deleteOrder, cashfreeRequest, cashfreePaymentState, applyPaymentState,
   verifyPassword, hashPassword, setSessionCookie, clearSessionCookie, currentAdmin, requireAdmin,
   loginBlocked, recordLoginFailure,
 } from './_lib/common.js'
+
+// Accepts site files (/soap.jpeg), our uploads (/api/img?id=...) and https links.
+function safeImageUrl(v) {
+  const url = String(v ?? '').trim()
+  if (uploadedImageId(url)) return url
+  if (/^\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp|gif|svg)$/i.test(url)) return url
+  if (/^https:\/\/[^\s"'()<>\\]+$/i.test(url) && url.length <= 500) return url
+  return ''
+}
 
 const ORDER_STATUSES = ['awaiting_payment', 'payment_failed', 'new', 'confirmed', 'shipped', 'delivered', 'cancelled']
 
@@ -16,7 +26,13 @@ function settingsForAdmin(s) {
     shipping: Number(s.shipping),
     taxPercent: Math.round(Number(s.taxRate) * 100 * 1000) / 1000,
     whatsapp: String(s.whatsapp || ''),
-    products: Object.values(catalogue(s)),
+    products: productList(s),
+    images: Object.entries(siteImages(s)).map(([key, src]) => ({
+      key,
+      label: SITE_IMAGES[key].label,
+      src,
+      defaultSrc: SITE_IMAGES[key].src,
+    })),
     cashfree: {
       enabled: Boolean(s.cashfree.enabled),
       mode: s.cashfree.mode === 'production' ? 'production' : 'sandbox',
@@ -113,15 +129,6 @@ const actions = {
     if (num(input.shipping)) s.shipping = Math.max(0, Math.round(Number(input.shipping) * 100) / 100)
     if (input.whatsapp !== undefined) s.whatsapp = String(input.whatsapp ?? '').replace(/\D/g, '').slice(0, 15)
     if (num(input.taxPercent)) s.taxRate = Math.max(0, Math.min(100, Number(input.taxPercent))) / 100
-    if (Array.isArray(input.products)) {
-      const p = {}
-      for (const row of input.products) {
-        const id = String(row?.id)
-        if (!DEFAULT_PRODUCTS[id]) continue
-        p[id] = { title: cleanStr(row.title, 120), price: num(row.price) ? Math.max(0, Math.round(Number(row.price) * 100) / 100) : '' }
-      }
-      s.products = p
-    }
     if (input.cashfree && typeof input.cashfree === 'object') {
       const cf = input.cashfree
       if ('enabled' in cf) s.cashfree.enabled = Boolean(cf.enabled)
@@ -132,6 +139,64 @@ const actions = {
     }
     await saveSettings(s)
     send(res, 200, { ok: true, settings: settingsForAdmin(s) })
+  },
+
+  async products_save(req, res) {
+    requireMethod(req, 'POST')
+    await requireAdmin(req)
+    const input = await readJson(req)
+    if (!Array.isArray(input.products)) throw new HttpError('No products sent.')
+    if (input.products.length > 60) throw new HttpError('At most 60 products.')
+    const before = await getSettings()
+    const seen = new Set()
+    const catalog = input.products.map((row, i) => {
+      let id = cleanStr(row?.id, 24).replace(/[^A-Za-z0-9_-]/g, '')
+      if (!id || seen.has(id)) id = 'p' + crypto.randomBytes(4).toString('hex')
+      seen.add(id)
+      const title = cleanStr(row?.title, 120)
+      if (!title) throw new HttpError(`Product ${i + 1} needs a name.`)
+      const price = Number(row?.price)
+      if (row?.price === '' || !Number.isFinite(price) || price < 0) throw new HttpError(`Enter a valid price for "${title}".`)
+      return {
+        id,
+        title,
+        tagline: cleanStr(row?.tagline, 160),
+        price: Math.round(price * 100) / 100,
+        image: safeImageUrl(row?.image) || '/soap.jpeg',
+        description: String(row?.description ?? '').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ').trim().slice(0, 2000),
+        hidden: Boolean(row?.hidden),
+      }
+    })
+    const s = { ...before, catalog }
+    await saveSettings(s)
+    await dropUnusedImages(before, s)
+    send(res, 200, { ok: true, settings: settingsForAdmin(s) })
+  },
+
+  async images_save(req, res) {
+    requireMethod(req, 'POST')
+    await requireAdmin(req)
+    const input = await readJson(req)
+    const before = await getSettings()
+    const images = {}
+    for (const key of Object.keys(SITE_IMAGES)) {
+      const url = safeImageUrl(input.images?.[key])
+      if (url && url !== SITE_IMAGES[key].src) images[key] = url
+    }
+    const s = { ...before, images }
+    await saveSettings(s)
+    await dropUnusedImages(before, s)
+    send(res, 200, { ok: true, settings: settingsForAdmin(s) })
+  },
+
+  async image_upload(req, res) {
+    requireMethod(req, 'POST')
+    await requireAdmin(req)
+    const input = await readJson(req, 4_000_000)
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(input.dataUrl || ''))
+    if (!m) throw new HttpError('Please choose a JPG, PNG or WebP image.')
+    if (m[2].length > 3_500_000) throw new HttpError('Image is too large (max about 2.5 MB).')
+    send(res, 200, { ok: true, url: await saveImage(m[1], m[2]) })
   },
 
   async cashfree_test(req, res) {

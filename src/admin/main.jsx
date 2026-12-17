@@ -449,11 +449,8 @@ function StoreSettings({ settings, onSaved }) {
   const [shipping, setShipping] = useState(String(settings.shipping))
   const [taxPercent, setTaxPercent] = useState(String(settings.taxPercent))
   const [whatsapp, setWhatsapp] = useState(settings.whatsapp || '')
-  const [products, setProducts] = useState(settings.products.map((p) => ({ ...p, price: String(p.price) })))
   const [msg, setMsg] = useState({ text: '', bad: false })
   const [busy, setBusy] = useState(false)
-
-  const setP = (id, key, val) => setProducts((list) => list.map((p) => (p.id === id ? { ...p, [key]: val } : p)))
 
   async function save(e) {
     e.preventDefault()
@@ -465,10 +462,9 @@ function StoreSettings({ settings, onSaved }) {
         shipping,
         taxPercent,
         whatsapp,
-        products: products.map(({ id, title, price }) => ({ id, title, price })),
       })
       onSaved(d.settings)
-      setMsg({ text: 'Saved. The storefront now uses these prices.', bad: false })
+      setMsg({ text: 'Saved.', bad: false })
     } catch (err) {
       setMsg({ text: err.message, bad: true })
     } finally {
@@ -479,7 +475,7 @@ function StoreSettings({ settings, onSaved }) {
   return (
     <form className="card" onSubmit={save}>
       <div className="card-head">
-        <h3>Store pricing</h3>
+        <h3>Store settings</h3>
       </div>
       <div className="grid3">
         <label className="field">
@@ -499,26 +495,10 @@ function StoreSettings({ settings, onSaved }) {
         <span>WhatsApp number for “Order on WhatsApp” (with country code, e.g. 919876543210 — leave empty to hide the button)</span>
         <input inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="919876543210" />
       </label>
-      <h4>Products</h4>
-      <div className="products">
-        {products.map((p) => (
-          <div className="product" key={p.id}>
-            <img src={p.image} alt="" />
-            <label className="field">
-              <span>Name</span>
-              <input value={p.title} onChange={(e) => setP(p.id, 'title', e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Price</span>
-              <input type="number" min="0" step="0.01" value={p.price} onChange={(e) => setP(p.id, 'price', e.target.value)} />
-            </label>
-          </div>
-        ))}
-      </div>
       {msg.text && <p className={msg.bad ? 'error' : 'ok'}>{msg.text}</p>}
       <div className="actions">
         <button className="btn btn-gold" disabled={busy}>
-          {busy ? 'Saving…' : 'Save pricing'}
+          {busy ? 'Saving…' : 'Save settings'}
         </button>
       </div>
     </form>
@@ -597,11 +577,279 @@ function Settings({ username, onUsername }) {
   )
 }
 
+// ------------------------------------------------------ products & images
+
+// Shrinks a picture in the browser (max `maxSize` px, JPEG) before upload.
+function readImage(file, maxSize) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return reject(new Error('Please choose a JPG, PNG or WebP image.'))
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(img.width * scale)
+      canvas.height = Math.round(img.height * scale)
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#111'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/jpeg', 0.85))
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('That file could not be read as an image.'))
+    }
+    img.src = url
+  })
+}
+
+async function uploadImage(file, maxSize) {
+  const dataUrl = await readImage(file, maxSize)
+  const d = await api('image_upload', { dataUrl })
+  return d.url
+}
+
+function ImagePicker({ src, onChange, maxSize, label = 'Change photo', onError }) {
+  const [busy, setBusy] = useState(false)
+  async function pick(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBusy(true)
+    onError?.('')
+    try {
+      onChange(await uploadImage(file, maxSize))
+    } catch (err) {
+      onError?.(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="picker">
+      <img src={src} alt="" />
+      <label className="btn btn-outline btn-sm">
+        {busy ? 'Uploading…' : label}
+        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} disabled={busy} hidden />
+      </label>
+    </div>
+  )
+}
+
+let newKey = 0
+const editable = (p) => ({ ...p, price: String(p.price), _key: p.id })
+
+function ProductsEditor({ settings, onSaved }) {
+  const [list, setList] = useState(() => settings.products.map(editable))
+  const [msg, setMsg] = useState({ text: '', bad: false })
+  const [busy, setBusy] = useState(false)
+
+  const set = (key, field, val) => setList((l) => l.map((p) => (p._key === key ? { ...p, [field]: val } : p)))
+  const move = (i, d) =>
+    setList((l) => {
+      const n = [...l]
+      ;[n[i], n[i + d]] = [n[i + d], n[i]]
+      return n
+    })
+  const add = () =>
+    setList((l) => [
+      ...l,
+      { _key: `new${++newKey}`, id: '', title: '', tagline: '', price: '', image: '/soap.jpeg', description: '', hidden: false },
+    ])
+  const remove = (key, title) => {
+    if (window.confirm(`Delete "${title || 'this product'}"? Click "Save products" afterwards to make it final.`)) {
+      setList((l) => l.filter((p) => p._key !== key))
+    }
+  }
+
+  async function save() {
+    setBusy(true)
+    setMsg({ text: '', bad: false })
+    try {
+      const d = await api('products_save', { products: list.map(({ _key, ...p }) => p) })
+      onSaved(d.settings)
+      setList(d.settings.products.map(editable))
+      setMsg({ text: 'Products saved — the website shows them now.', bad: false })
+    } catch (err) {
+      setMsg({ text: err.message, bad: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Products</h3>
+        <button className="btn btn-outline btn-sm" onClick={add}>
+          + Add product
+        </button>
+      </div>
+      <p className="muted small">
+        Edit, add, reorder, hide or delete products. Changes go live when you click “Save products”.
+      </p>
+      <div className="pe-list">
+        {list.map((p, i) => (
+          <div className={`pe-item${p.hidden ? ' is-hidden' : ''}`} key={p._key}>
+            <ImagePicker
+              src={p.image}
+              maxSize={1200}
+              onChange={(url) => set(p._key, 'image', url)}
+              onError={(t) => t && setMsg({ text: t, bad: true })}
+            />
+            <div className="pe-fields">
+              <div className="pe-row">
+                <label className="field">
+                  <span>Name *</span>
+                  <input value={p.title} onChange={(e) => set(p._key, 'title', e.target.value)} maxLength={120} />
+                </label>
+                <label className="field pe-price">
+                  <span>Price *</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={p.price}
+                    onChange={(e) => set(p._key, 'price', e.target.value)}
+                  />
+                </label>
+              </div>
+              <label className="field">
+                <span>Short line under the name</span>
+                <input value={p.tagline} onChange={(e) => set(p._key, 'tagline', e.target.value)} maxLength={160} />
+              </label>
+              <label className="field">
+                <span>Description (shown in Quick View)</span>
+                <textarea
+                  rows={3}
+                  value={p.description}
+                  onChange={(e) => set(p._key, 'description', e.target.value)}
+                  maxLength={2000}
+                />
+              </label>
+              <div className="pe-actions">
+                <label className="toggle">
+                  <input type="checkbox" checked={p.hidden} onChange={(e) => set(p._key, 'hidden', e.target.checked)} />
+                  <span>Hide from website</span>
+                </label>
+                <span className="pe-spacer" />
+                <button className="btn btn-outline btn-sm" onClick={() => move(i, -1)} disabled={i === 0} title="Move up">
+                  ↑
+                </button>
+                <button
+                  className="btn btn-outline btn-sm"
+                  onClick={() => move(i, 1)}
+                  disabled={i === list.length - 1}
+                  title="Move down"
+                >
+                  ↓
+                </button>
+                <button className="btn btn-danger btn-sm" onClick={() => remove(p._key, p.title)}>
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {!list.length && <p className="muted">No products. Click “+ Add product”.</p>}
+      </div>
+      {msg.text && <p className={msg.bad ? 'error' : 'ok'}>{msg.text}</p>}
+      <div className="actions">
+        <button className="btn btn-gold" onClick={save} disabled={busy}>
+          {busy ? 'Saving…' : 'Save products'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SiteImagesEditor({ settings, onSaved }) {
+  const [images, setImages] = useState(() => Object.fromEntries(settings.images.map((i) => [i.key, i.src])))
+  const [msg, setMsg] = useState({ text: '', bad: false })
+  const [busy, setBusy] = useState(false)
+
+  async function save() {
+    setBusy(true)
+    setMsg({ text: '', bad: false })
+    try {
+      const d = await api('images_save', { images })
+      onSaved(d.settings)
+      setMsg({ text: 'Images saved — the website shows them now.', bad: false })
+    } catch (err) {
+      setMsg({ text: err.message, bad: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Website images</h3>
+      </div>
+      <p className="muted small">Replace the home page banner and the ingredient pictures, then click “Save images”.</p>
+      <div className="si-grid">
+        {settings.images.map((img) => (
+          <div className="si-item" key={img.key}>
+            <span className="si-label">{img.label}</span>
+            <ImagePicker
+              src={images[img.key]}
+              maxSize={img.key === 'hero' ? 2000 : 1000}
+              label="Upload new"
+              onChange={(url) => setImages((m) => ({ ...m, [img.key]: url }))}
+              onError={(t) => t && setMsg({ text: t, bad: true })}
+            />
+            {images[img.key] !== img.defaultSrc && (
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={() => setImages((m) => ({ ...m, [img.key]: img.defaultSrc }))}
+              >
+                Reset to original
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {msg.text && <p className={msg.bad ? 'error' : 'ok'}>{msg.text}</p>}
+      <div className="actions">
+        <button className="btn btn-gold" onClick={save} disabled={busy}>
+          {busy ? 'Saving…' : 'Save images'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Catalog() {
+  const [settings, setSettings] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api('settings')
+      .then((d) => setSettings(d.settings))
+      .catch((e) => setError(e.message))
+  }, [])
+
+  if (error) return <p className="error">{error}</p>
+  if (!settings) return <p className="muted">Loading…</p>
+  return (
+    <section className="catalog">
+      <ProductsEditor settings={settings} onSaved={setSettings} />
+      <SiteImagesEditor settings={settings} onSaved={setSettings} />
+    </section>
+  )
+}
+
 // -------------------------------------------------------------------- app
 
 function App() {
   const [user, setUser] = useState(undefined)
-  const [tab, setTab] = useState(() => (window.location.hash === '#settings' ? 'settings' : 'orders'))
+  const [tab, setTab] = useState(() => {
+    const h = window.location.hash.slice(1)
+    return ['settings', 'products'].includes(h) ? h : 'orders'
+  })
 
   useEffect(() => {
     api('me')
@@ -610,7 +858,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    window.location.hash = tab === 'settings' ? 'settings' : ''
+    window.location.hash = tab === 'orders' ? '' : tab
   }, [tab])
 
   async function logout() {
@@ -629,6 +877,9 @@ function App() {
           <button className={tab === 'orders' ? 'tab active' : 'tab'} onClick={() => setTab('orders')}>
             Orders
           </button>
+          <button className={tab === 'products' ? 'tab active' : 'tab'} onClick={() => setTab('products')}>
+            Products &amp; Images
+          </button>
           <button className={tab === 'settings' ? 'tab active' : 'tab'} onClick={() => setTab('settings')}>
             Settings
           </button>
@@ -642,7 +893,11 @@ function App() {
           </button>
         </div>
       </header>
-      <main className="content">{tab === 'orders' ? <Orders /> : <Settings username={user} onUsername={setUser} />}</main>
+      <main className="content">
+        {tab === 'orders' && <Orders />}
+        {tab === 'products' && <Catalog />}
+        {tab === 'settings' && <Settings username={user} onUsername={setUser} />}
+      </main>
     </div>
   )
 }

@@ -29,7 +29,9 @@
             transition: { duration: 1.5, ease: [0.4, 0, 0.2, 1] },
             children: (0, t.jsxs)("div", {
               className: "absolute inset-0 bg-cover bg-center bg-no-repeat",
-              style: { backgroundImage: "url('/man.jpeg')" },
+              style: {
+                backgroundImage: `url("${globalThis.__SITE__.img("hero", "/man.jpeg")}")`,
+              },
               children: [
                 (0, t.jsx)("div", {
                   className:
@@ -1432,8 +1434,10 @@
         id: "1",
         name: "Coleus Forskohlii",
         scientificName: "Plectranthus barbatus",
-        image:
+        image: globalThis.__SITE__.img(
+          "ingredient1",
           "https://images.unsplash.com/photo-1516253593875-bd7ba052fbc5?w=400&q=80",
+        ),
         benefits: [
           "Boosts testosterone precursors naturally",
           "Enhances metabolic function",
@@ -1446,8 +1450,10 @@
         id: "2",
         name: "Camellia Sinensis",
         scientificName: "Green Tea Extract",
-        image:
+        image: globalThis.__SITE__.img(
+          "ingredient2",
           "https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=400&q=80",
+        ),
         benefits: [
           "Enhances skin pheromone emission",
           "Rich in antioxidants",
@@ -1460,8 +1466,10 @@
         id: "3",
         name: "Celery Extract",
         scientificName: "Apium graveolens",
-        image:
+        image: globalThis.__SITE__.img(
+          "ingredient3",
           "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=400&q=80",
+        ),
         benefits: [
           "Contains androstenone & androstenol",
           "Natural scent signal compounds",

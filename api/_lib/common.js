@@ -9,19 +9,60 @@ export const DEFAULT_ADMIN = {
     'scrypt$16384$7TKjbjweZREkOeUCY1zCqQ$WcGNY296zixnDgvgwrjFtN1OXkTtXngn1OS_v8KtI5CPNjt8SriXCMoVJeBVA3QSNvqGFN-J4sBVQpz0h4b0gQ',
 }
 
-// Catalogue exactly as on the original site; admin can override title/price.
+// Starting catalogue (as on the original site). Once the admin saves the
+// Products tab, the full list lives in settings.catalog instead.
 export const DEFAULT_PRODUCTS = {
-  1: { title: 'Pheromone Soap', price: 49.99, image: '/soap.jpeg' },
-  2: { title: 'Pheromone Soap Pro', price: 59.99, image: '/soap1.jpeg' },
-  3: { title: 'Pheromone Soap Elite', price: 79.99, image: '/soap2.jpeg' },
+  1: {
+    title: 'Pheromone Soap',
+    tagline: 'Daily dominance in every wash',
+    price: 49.99,
+    image: '/soap.jpeg',
+    description:
+      'Premium pheromone-infused soap that enhances your natural scent profile. Formulated with Coleus forskohlii and Celery extract for maximum attraction power.',
+  },
+  2: {
+    title: 'Pheromone Soap Pro',
+    tagline: 'Enhanced formula for maximum impact',
+    price: 59.99,
+    image: '/soap1.jpeg',
+    description:
+      'Advanced pheromone soap with enhanced concentration. Perfect for special occasions when you need maximum attraction power. Contains premium ingredients for lasting effect.',
+  },
+  3: {
+    title: 'Pheromone Soap Elite',
+    tagline: 'Ultimate luxury, ultimate attraction',
+    price: 79.99,
+    image: '/soap2.jpeg',
+    description:
+      'The most premium pheromone soap in our collection. Crafted with the finest ingredients and highest pheromone concentration. Experience the ultimate in attraction enhancement.',
+  },
+}
+
+// Section images the admin can replace (Admin -> Products & Images).
+export const SITE_IMAGES = {
+  hero: { label: 'Home page banner (hero background)', src: '/man.jpeg' },
+  ingredient1: {
+    label: 'Ingredient 1 — Coleus Forskohlii',
+    src: 'https://images.unsplash.com/photo-1516253593875-bd7ba052fbc5?w=400&q=80',
+  },
+  ingredient2: {
+    label: 'Ingredient 2 — Camellia Sinensis',
+    src: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=400&q=80',
+  },
+  ingredient3: {
+    label: 'Ingredient 3 — Celery Extract',
+    src: 'https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=400&q=80',
+  },
 }
 
 const DEFAULT_SETTINGS = {
   currency: '$',
   shipping: 9.99,
   taxRate: 0.08,
-  products: {},
-  whatsapp: '', // store WhatsApp number, digits with country code (e.g. 919876543210)
+  products: {}, // legacy title/price overrides (before settings.catalog existed)
+  catalog: null, // full product list once edited in the admin
+  images: {}, // key -> image URL, overriding SITE_IMAGES
+  whatsapp: '917289981532', // store WhatsApp number, digits with country code (e.g. 919876543210)
   cashfree: { enabled: false, mode: 'sandbox', appId: '', secretKey: '' },
 }
 
@@ -30,6 +71,7 @@ const K = {
   admin: 'mp:admin',
   orderIds: 'mp:orders',
   order: (id) => `mp:order:${id}`,
+  image: (id) => `mp:img:${id}`,
   login: (ip) => `mp:login:${ip}`,
 }
 
@@ -68,25 +110,26 @@ export function requireMethod(req, method) {
   if (req.method !== method) throw new HttpError('Method not allowed.', 405)
 }
 
-export async function readRaw(req) {
+export async function readRaw(req, limit = 100000) {
   if (typeof req.body === 'string') return req.body
   if (Buffer.isBuffer(req.body)) return req.body.toString('utf8')
   const chunks = []
   let size = 0
   for await (const c of req) {
     size += c.length
-    if (size > 100000) throw new HttpError('Request too large.', 413)
+    if (size > limit) throw new HttpError('Request too large.', 413)
     chunks.push(c)
   }
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export async function readJson(req) {
+export async function readJson(req, limit) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body
   try {
-    const v = JSON.parse((await readRaw(req)) || '{}')
+    const v = JSON.parse((await readRaw(req, limit)) || '{}')
     return v && typeof v === 'object' ? v : {}
-  } catch {
+  } catch (err) {
+    if (err instanceof HttpError) throw err
     return {}
   }
 }
@@ -112,7 +155,12 @@ export function clientIp(req) {
 
 export async function getSettings() {
   const s = (await getJSON(K.settings)) || {}
-  return { ...DEFAULT_SETTINGS, ...s, cashfree: { ...DEFAULT_SETTINGS.cashfree, ...(s.cashfree || {}) } }
+  return {
+    ...DEFAULT_SETTINGS,
+    ...s,
+    images: { ...(s.images || {}) },
+    cashfree: { ...DEFAULT_SETTINGS.cashfree, ...(s.cashfree || {}) },
+  }
 }
 export const saveSettings = (s) => setJSON(K.settings, s)
 
@@ -121,23 +169,75 @@ export async function getAdmin() {
 }
 export const saveAdmin = (a) => setJSON(K.admin, a)
 
-export function catalogue(settings) {
-  const out = {}
-  for (const [id, p] of Object.entries(DEFAULT_PRODUCTS)) {
+/** Every product in display order, hidden ones included (admin view). */
+export function productList(settings) {
+  if (Array.isArray(settings.catalog)) return settings.catalog.map((p) => ({ ...p, price: round2(p.price) }))
+  return Object.entries(DEFAULT_PRODUCTS).map(([id, p]) => {
     const o = settings.products?.[id] || {}
     const title = typeof o.title === 'string' && o.title.trim() ? o.title.trim() : p.title
     const price = o.price !== '' && o.price != null && Number.isFinite(Number(o.price)) ? Number(o.price) : p.price
-    out[id] = { id, title, price: round2(price), image: p.image }
-  }
+    return { id, title, tagline: p.tagline, price: round2(price), image: p.image, description: p.description, hidden: false }
+  })
+}
+
+/** Products customers can buy, keyed by id. */
+export function catalogue(settings) {
+  const out = {}
+  for (const p of productList(settings)) if (!p.hidden) out[p.id] = p
   return out
+}
+
+/** Section images with the admin's replacements applied. */
+export function siteImages(settings) {
+  const out = {}
+  for (const [key, def] of Object.entries(SITE_IMAGES)) out[key] = settings.images?.[key] || def.src
+  return out
+}
+
+// ------------------------------------------------------------------ images
+// Uploaded pictures are stored in Redis and served by /api/img?id=...
+
+export const IMAGE_ID_RE = /^[a-z0-9]{16}$/
+const IMAGE_URL_RE = /^\/api\/img\?id=([a-z0-9]{16})$/
+
+export function uploadedImageId(url) {
+  const m = IMAGE_URL_RE.exec(String(url || ''))
+  return m ? m[1] : null
+}
+
+export async function saveImage(type, base64) {
+  const id = crypto.randomBytes(8).toString('hex')
+  await setJSON(K.image(id), { type, data: base64 })
+  return `/api/img?id=${id}`
+}
+
+export const getImage = (id) => getJSON(K.image(id))
+
+/** Deletes uploaded images that settings `before` used and `after` no longer does. */
+export async function dropUnusedImages(before, after) {
+  const used = (s) =>
+    new Set([...productList(s).map((p) => p.image), ...Object.values(s.images || {})].map(uploadedImageId).filter(Boolean))
+  const keep = used(after)
+  for (const id of used(before)) if (!keep.has(id)) await redis('DEL', K.image(id))
 }
 
 export const cashfreeReady = (s) => Boolean(s.cashfree?.enabled && s.cashfree.appId?.trim() && s.cashfree.secretKey?.trim())
 
 export function publicConfig(s) {
+  const list = Object.values(catalogue(s))
   const products = {}
-  for (const [id, p] of Object.entries(catalogue(s))) products[id] = { title: p.title, price: p.price }
+  for (const p of list) products[p.id] = { title: p.title, price: p.price, image: p.image }
   return {
+    catalog: list.map(({ id, title, tagline, price, image, description }) => ({
+      id,
+      title,
+      tagline,
+      price,
+      image,
+      description,
+      category: 'soap',
+    })),
+    images: siteImages(s),
     currency: s.currency,
     shipping: Number(s.shipping),
     taxRate: Number(s.taxRate),
