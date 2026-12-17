@@ -448,6 +448,7 @@ function StoreSettings({ settings, onSaved }) {
   const [currency, setCurrency] = useState(settings.currency)
   const [shipping, setShipping] = useState(String(settings.shipping))
   const [taxPercent, setTaxPercent] = useState(String(settings.taxPercent))
+  const [whatsapp, setWhatsapp] = useState(settings.whatsapp || '')
   const [products, setProducts] = useState(settings.products.map((p) => ({ ...p, price: String(p.price) })))
   const [msg, setMsg] = useState({ text: '', bad: false })
   const [busy, setBusy] = useState(false)
@@ -463,6 +464,7 @@ function StoreSettings({ settings, onSaved }) {
         currency,
         shipping,
         taxPercent,
+        whatsapp,
         products: products.map(({ id, title, price }) => ({ id, title, price })),
       })
       onSaved(d.settings)
@@ -493,6 +495,10 @@ function StoreSettings({ settings, onSaved }) {
           <input type="number" min="0" max="100" step="0.01" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} />
         </label>
       </div>
+      <label className="field">
+        <span>WhatsApp number for “Order on WhatsApp” (with country code, e.g. 919876543210 — leave empty to hide the button)</span>
+        <input inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="919876543210" />
+      </label>
       <h4>Products</h4>
       <div className="products">
         {products.map((p) => (

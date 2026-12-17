@@ -24,8 +24,18 @@ export default handler(async (req, res) => {
     zipCode: cleanStr(c.zipCode, 20),
     country: cleanStr(c.country, 60),
   }
-  if (Object.values(customer).some((v) => !v)) throw new HttpError('Please fill in all required fields.')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new HttpError('Please enter a valid email address.')
+  // Buy Now (quick COD) orders only ask for name, phone and address; the full
+  // checkout also collects last name, email, state and country.
+  const quick = input.source === 'buy-now'
+  if (quick) {
+    customer.country = customer.country || 'India'
+    customer.state = customer.state || '-'
+  }
+  const required = quick ? ['firstName', 'phone', 'address', 'city', 'zipCode'] : Object.keys(customer)
+  if (required.some((k) => !customer[k])) throw new HttpError('Please fill in all required fields.')
+  if ((customer.email || !quick) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
+    throw new HttpError('Please enter a valid email address.')
+  }
   const digits = customer.phone.replace(/\D/g, '')
   if (digits.length < 10) throw new HttpError('Please enter a valid phone number.')
 
@@ -47,7 +57,7 @@ export default handler(async (req, res) => {
   const tax = round2(subtotal * Number(settings.taxRate))
   const total = round2(subtotal + shipping + tax)
 
-  const method = input.paymentMethod === 'online' ? 'online' : 'cod'
+  const method = input.paymentMethod === 'online' && !quick ? 'online' : 'cod'
   if (method === 'online' && !cashfreeReady(settings)) {
     throw new HttpError('Online payment is not available right now. Please choose Cash on Delivery.')
   }
@@ -65,6 +75,7 @@ export default handler(async (req, res) => {
     tax,
     total,
     paymentMethod: method,
+    source: quick ? 'buy-now' : 'checkout',
     paymentStatus: method === 'cod' ? 'cod' : 'pending',
     status: method === 'cod' ? 'new' : 'awaiting_payment',
   }

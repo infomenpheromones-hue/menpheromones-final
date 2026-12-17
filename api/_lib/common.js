@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
   shipping: 9.99,
   taxRate: 0.08,
   products: {},
+  whatsapp: '', // store WhatsApp number, digits with country code (e.g. 919876543210)
   cashfree: { enabled: false, mode: 'sandbox', appId: '', secretKey: '' },
 }
 
@@ -141,6 +142,7 @@ export function publicConfig(s) {
     shipping: Number(s.shipping),
     taxRate: Number(s.taxRate),
     products,
+    whatsapp: String(s.whatsapp || '').replace(/\D/g, ''),
     cashfree: { enabled: cashfreeReady(s), mode: s.cashfree.mode === 'production' ? 'production' : 'sandbox' },
   }
 }

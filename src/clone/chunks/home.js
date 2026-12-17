@@ -1071,7 +1071,8 @@
         ],
       });
     }
-    var I = e.i(56625);
+    var I = e.i(56625),
+      BN = e.i(900001);
     function R({ product: e }) {
       let { addItem: i } = (0, I.useCart)(),
         [n, s] = (0, r.useState)(!1),
@@ -1117,6 +1118,11 @@
                   (0, t.jsxs)("p", {
                     className: "text-2xl font-bold text-white mb-6",
                     children: [globalThis.__SITE__.currency, e.price.toFixed(2)],
+                  }),
+                  (0, t.jsx)(BN.BuyNowButton, {
+                    product: e,
+                    className:
+                      "w-full mb-3 px-6 py-3 bg-gold text-charcoal font-bold uppercase tracking-wider rounded-sm hover:scale-105 hover:shadow-xl transition-all duration-300",
                   }),
                   (0, t.jsxs)("div", {
                     className: "flex flex-col sm:flex-row gap-3",
@@ -1178,6 +1184,11 @@
                         className:
                           "w-full px-6 py-4 bg-[#FFD700] text-charcoal font-bold uppercase tracking-wider rounded-sm hover:scale-105 hover:shadow-xl transition-all duration-300",
                         children: "Add to Cart",
+                      }),
+                      (0, t.jsx)(BN.BuyNowButton, {
+                        product: e,
+                        className:
+                          "w-full mt-4 px-6 py-4 border-2 border-[#FFD700] text-[#FFD700] font-bold uppercase tracking-wider rounded-sm hover:bg-[#FFD700] hover:text-charcoal transition-all duration-300",
                       }),
                     ],
                   }),

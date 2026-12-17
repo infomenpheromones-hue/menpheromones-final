@@ -7,6 +7,7 @@ const site = {
   currency: '$',
   shipping: 9.99,
   taxRate: 0.08,
+  whatsapp: '', // store WhatsApp number (digits), set in Admin -> Settings
   products: {}, // id -> { title, price } overrides from the admin panel
   cashfree: { enabled: false, mode: 'sandbox' },
   mergeProducts(list) {
@@ -37,6 +38,7 @@ export async function loadSiteConfig() {
     if (Number.isFinite(cfg.shipping)) site.shipping = cfg.shipping
     if (Number.isFinite(cfg.taxRate)) site.taxRate = cfg.taxRate
     if (cfg.products && typeof cfg.products === 'object') site.products = cfg.products
+    if (typeof cfg.whatsapp === 'string') site.whatsapp = cfg.whatsapp
     if (cfg.cashfree) site.cashfree = cfg.cashfree
     syncStoredCart()
   } catch {

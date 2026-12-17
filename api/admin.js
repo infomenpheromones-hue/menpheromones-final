@@ -15,6 +15,7 @@ function settingsForAdmin(s) {
     currency: s.currency,
     shipping: Number(s.shipping),
     taxPercent: Math.round(Number(s.taxRate) * 100 * 1000) / 1000,
+    whatsapp: String(s.whatsapp || ''),
     products: Object.values(catalogue(s)),
     cashfree: {
       enabled: Boolean(s.cashfree.enabled),
@@ -110,6 +111,7 @@ const actions = {
 
     if (input.currency !== undefined) s.currency = cleanStr(input.currency, 5)
     if (num(input.shipping)) s.shipping = Math.max(0, Math.round(Number(input.shipping) * 100) / 100)
+    if (input.whatsapp !== undefined) s.whatsapp = String(input.whatsapp ?? '').replace(/\D/g, '').slice(0, 15)
     if (num(input.taxPercent)) s.taxRate = Math.max(0, Math.min(100, Number(input.taxPercent))) / 100
     if (Array.isArray(input.products)) {
       const p = {}
